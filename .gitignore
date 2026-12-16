@@ -1,7 +1,6 @@
 node_modules/
 .next/
-out/
-data/*.sqlite
+out/Example screens/data/*.sqlite
 data/*.sqlite-*
 .env*
 !.env.example
