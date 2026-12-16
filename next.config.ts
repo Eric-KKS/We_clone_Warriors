@@ -14,8 +14,9 @@ function getAssetPrefix() {
 }
 
 const nextConfig: NextConfig = {
+  output: "export",
+  trailingSlash: true,
   assetPrefix: getAssetPrefix(),
-  serverExternalPackages: ["better-sqlite3"],
 };
 
 export default nextConfig;

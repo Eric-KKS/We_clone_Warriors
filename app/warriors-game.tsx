@@ -4,14 +4,13 @@ import { useEffect, useState } from "react";
 import {
   ArrowDown, ArrowLeft, ArrowRight, BadgeInfo, BookOpen, Check, ChevronRight,
   CalendarDays, Copy, Crosshair, Crown, Fingerprint, Hammer, Heart,
-  Home, KeyRound, LockKeyhole, LogOut, Mountain, PackageCheck, Shield, Sparkles,
+  Home, KeyRound, LockKeyhole, Mountain, PackageCheck, Shield, Sparkles,
   Swords, Target, Trophy, UserRound, Waves,
   X,
 } from "lucide-react";
 import { enemyCount, UNITS, WAVE_NAMES, type GameState, type UnitId } from "@/lib/game";
 
 type Screen = "home" | "dungeon" | "upgrade" | "battle" | "stats" | "account";
-type AuthMode = "login" | "signup";
 type DungeonId = "zombies" | "legends" | "bosses";
 
 const emptyGame: GameState = {
@@ -21,8 +20,9 @@ const emptyGame: GameState = {
   totalKills: 0, battlesWon: 0, dungeonsCompleted: 0,
 };
 
+const LOCAL_PROFILE_KEY = "we-are-warriors-profile";
+
 const navItems: { id: Screen; label: string; icon: typeof Home }[] = [
-  { id: "home", label: "Home", icon: Home },
   { id: "dungeon", label: "Dungeon", icon: Mountain },
   { id: "upgrade", label: "Upgrade", icon: Hammer },
   { id: "battle", label: "Battle", icon: Swords },
@@ -38,11 +38,9 @@ const dungeons: { id: DungeonId; name: string; subtitle: string; difficulty: str
 export default function WarriorsGame() {
   const [game, setGame] = useState<GameState>(emptyGame);
   const [screen, setScreen] = useState<Screen>("battle");
-  const [authMode, setAuthMode] = useState<AuthMode>("signup");
-  const [authForm, setAuthForm] = useState({ username: "", password: "" });
+  const [profileName, setProfileName] = useState("");
   const [authError, setAuthError] = useState("");
   const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState(false);
   const [saveStatus, setSaveStatus] = useState("Saved locally");
   const [fight, setFight] = useState(false);
   const [enemyLeft, setEnemyLeft] = useState(0);
@@ -53,21 +51,29 @@ export default function WarriorsGame() {
   const [selectedDungeon, setSelectedDungeon] = useState<DungeonId>("zombies");
 
   useEffect(() => {
-    fetch("api/auth").then((response) => response.json()).then((data) => {
-      if (data.user) setGame(data.user);
-    }).catch(() => setSaveStatus("Offline")).finally(() => setLoading(false));
+    try {
+      const savedProfile = window.localStorage.getItem(LOCAL_PROFILE_KEY);
+      if (savedProfile) {
+        const savedGame = JSON.parse(savedProfile) as GameState;
+        if (savedGame.username) setGame(savedGame);
+      }
+    } catch {
+      setSaveStatus("Local save unavailable");
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
   useEffect(() => {
     if (loading || !game.username) return;
     setSaveStatus("Saving…");
     const timer = window.setTimeout(() => {
-      fetch("api/save", {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(game),
-      }).then((response) => {
-        if (!response.ok) throw new Error("save failed");
-        setSaveStatus("Saved");
-      }).catch(() => setSaveStatus("Save unavailable"));
+      try {
+        window.localStorage.setItem(LOCAL_PROFILE_KEY, JSON.stringify(game));
+        setSaveStatus("Saved locally");
+      } catch {
+        setSaveStatus("Local save unavailable");
+      }
     }, 500);
     return () => window.clearTimeout(timer);
   }, [game, loading]);
@@ -105,27 +111,20 @@ export default function WarriorsGame() {
     return () => window.clearTimeout(timer);
   }, [notice]);
 
-  async function submitAuth(event: React.FormEvent<HTMLFormElement>) {
+  function submitAuth(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setBusy(true);
     setAuthError("");
-    try {
-      const response = await fetch("api/auth", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: authMode, ...authForm }),
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error ?? "Could not sign in.");
-      setGame(data.user);
-    } catch (error) {
-      setAuthError(error instanceof Error ? error.message : "Could not sign in.");
-    } finally {
-      setBusy(false);
+    const username = profileName.trim();
+    if (!/^[\p{L}\p{N}_]{3,18}$/u.test(username)) {
+      setAuthError("Use a name with 3–18 letters, numbers, or underscores.");
+      return;
     }
+    setGame({ ...emptyGame, username, accountUuid: window.crypto.randomUUID(), createdAt: new Date().toISOString() });
   }
 
-  async function signOut() {
-    await fetch("api/auth", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "logout" }) });
+  function resetLocalProfile() {
+    if (!window.confirm("Delete this profile and all saved progress from this browser?")) return;
+    window.localStorage.removeItem(LOCAL_PROFILE_KEY);
     setGame(emptyGame);
     navigateToScreen("battle");
   }
@@ -192,17 +191,12 @@ export default function WarriorsGame() {
         <h1>We are<br /><em>Warriors.</em></h1>
         <p className="auth-copy">One line to hold. One more wave to face. Your story starts here.</p>
         <div className="auth-rule"><span /><span>YOUR CAMPAIGN</span><span /></div>
-        <div className="auth-tabs">
-          <button className={authMode === "signup" ? "selected" : ""} onClick={() => { setAuthMode("signup"); setAuthError(""); }}>Create account</button>
-          <button className={authMode === "login" ? "selected" : ""} onClick={() => { setAuthMode("login"); setAuthError(""); }}>Sign in</button>
-        </div>
         <form className="auth-form" onSubmit={submitAuth}>
-          <label>WARRIOR NAME<input autoComplete="username" maxLength={18} placeholder="e.g. Rowan" value={authForm.username} onChange={(event) => setAuthForm({ ...authForm, username: event.target.value })} required /></label>
-          <label>SECRET WORD<input type="password" autoComplete={authMode === "signup" ? "new-password" : "current-password"} placeholder="8 characters minimum" value={authForm.password} onChange={(event) => setAuthForm({ ...authForm, password: event.target.value })} minLength={8} required /></label>
+          <label>WARRIOR NAME<input autoComplete="nickname" maxLength={18} placeholder="e.g. Rowan" value={profileName} onChange={(event) => setProfileName(event.target.value)} required /></label>
           {authError && <p className="form-error">{authError}</p>}
-          <button className="primary-button auth-submit" disabled={busy}>{busy ? "Preparing…" : authMode === "signup" ? "Begin your campaign" : "Return to battle"}<ArrowRight size={17} /></button>
+          <button className="primary-button auth-submit">Begin your campaign<ArrowRight size={17} /></button>
         </form>
-        <p className="auth-foot"><LockKeyhole size={12} /> Your progress is saved to your account</p>
+        <p className="auth-foot"><LockKeyhole size={12} /> Your progress is saved in this browser</p>
       </section>
       <p className="auth-version">EST. IN THE OLD KINGDOM · 01</p>
     </main>
@@ -253,7 +247,7 @@ export default function WarriorsGame() {
 
       {screen === "stats" && <section className="page-screen stats-screen"><div className="stats-banner"><div><p className="eyebrow">CAMPAIGN RECORD · {game.username.toUpperCase()}</p><h1>The story so far</h1><span>Every stand begins with a single warrior.</span></div><div className="stats-crest"><Swords size={30} /><small>THE FRONTIER</small></div></div><div className="stats-grid"><StatBlock icon={Crown} label="HIGHEST STAGE" value={String(game.stage).padStart(2, "0")} detail="The frontier marches on" /><StatBlock icon={Trophy} label="BATTLES WON" value={game.battlesWon.toLocaleString()} detail="Victories on the old road" /><StatBlock icon={Crosshair} label="ENEMIES DEFEATED" value={game.totalKills.toLocaleString()} detail="One less foe to face" /><StatBlock icon={Mountain} label="DUNGEONS CLEARED" value={game.dungeonsCompleted.toLocaleString()} detail="Trials braved for treasure" /></div><div className="record-footer"><span className="save-indicator"><span className="pulse-dot" /> {saveStatus.toUpperCase()}</span></div></section>}
 
-      {screen === "account" && <AccountScreen game={game} saveStatus={saveStatus} onSignOut={signOut} onNotice={setNotice} />}
+      {screen === "account" && <AccountScreen game={game} saveStatus={saveStatus} onReset={resetLocalProfile} onNotice={setNotice} />}
 
       <footer className="bottom-ribbon"><FanButtonBar items={navItems} activeId={screen} onSelect={navigateToScreen} /><div className="bottom-meta"><span className="save-indicator"><span className="pulse-dot" /> {saveStatus}</span><span>v1.0 · {game.username}</span></div></footer>
 
@@ -300,10 +294,7 @@ function StatBlock({ icon: Icon, label, value, detail }: { icon: typeof Trophy; 
   return <article className="stat-block"><span className="stat-icon"><Icon size={18} /></span><small>{label}</small><strong>{value}</strong><span>{detail}</span></article>;
 }
 
-function AccountScreen({ game, saveStatus, onSignOut, onNotice }: { game: GameState; saveStatus: string; onSignOut: () => void; onNotice: (message: string) => void }) {
-  const [passwordForm, setPasswordForm] = useState({ current: "", next: "", confirm: "" });
-  const [passwordError, setPasswordError] = useState("");
-  const [changingPassword, setChangingPassword] = useState(false);
+function AccountScreen({ game, saveStatus, onReset, onNotice }: { game: GameState; saveStatus: string; onReset: () => void; onNotice: (message: string) => void }) {
   const createdAt = new Date(`${game.createdAt.replace(" ", "T")}Z`);
   const hasCreatedAt = !Number.isNaN(createdAt.getTime());
   const ageDays = hasCreatedAt ? Math.max(0, Math.floor((Date.now() - createdAt.getTime()) / 86400000)) : 0;
@@ -311,31 +302,6 @@ function AccountScreen({ game, saveStatus, onSignOut, onNotice }: { game: GameSt
   const joinedDate = hasCreatedAt ? new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "UTC" }).format(createdAt) : "Unknown";
   const recruitedCount = game.unlockedUnits.length;
   const relicCount = game.unlockedUnits.filter((id) => game.relics[id] !== "None").length;
-
-  async function changePassword(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setPasswordError("");
-    if (passwordForm.next !== passwordForm.confirm) {
-      setPasswordError("The new passwords do not match.");
-      return;
-    }
-    setChangingPassword(true);
-    try {
-      const response = await fetch("api/auth", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "change-password", currentPassword: passwordForm.current, newPassword: passwordForm.next }),
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error ?? "Could not change password.");
-      setPasswordForm({ current: "", next: "", confirm: "" });
-      onNotice("Password updated.");
-    } catch (error) {
-      setPasswordError(error instanceof Error ? error.message : "Could not change password.");
-    } finally {
-      setChangingPassword(false);
-    }
-  }
 
   async function copySupportId() {
     try {
@@ -347,7 +313,7 @@ function AccountScreen({ game, saveStatus, onSignOut, onNotice }: { game: GameSt
   }
 
   return <section className="page-screen account-screen">
-    <div className="account-heading"><div><p className="eyebrow">ACCOUNT · WARRIOR DOSSIER</p><h1>{game.username}</h1><p>Your account, campaign record, and collected gear.</p></div><div className="account-membership"><Shield size={17} /><span>ACCOUNT ACTIVE</span></div></div>
+    <div className="account-heading"><div><p className="eyebrow">BROWSER PROFILE · WARRIOR DOSSIER</p><h1>{game.username}</h1><p>Your local profile, campaign record, and collected gear.</p></div><div className="account-membership"><Shield size={17} /><span>LOCAL PROFILE</span></div></div>
     <div className="account-grid">
       <article className="account-panel">
         <div className="account-panel-heading"><Fingerprint size={18} /><div><h2>Support identity</h2><p>Share this ID when contacting support.</p></div></div>
@@ -370,15 +336,8 @@ function AccountScreen({ game, saveStatus, onSignOut, onNotice }: { game: GameSt
       </article>
 
       <article className="account-panel account-security-panel">
-        <div className="account-panel-heading"><LockKeyhole size={18} /><div><h2>Security</h2><p>Change your password using your current password.</p></div></div>
-        <form className="account-password-form" onSubmit={changePassword}>
-          <label> CURRENT PASSWORD<input type="password" autoComplete="current-password" value={passwordForm.current} onChange={(event) => setPasswordForm({ ...passwordForm, current: event.target.value })} required maxLength={128} /></label>
-          <label> NEW PASSWORD<input type="password" autoComplete="new-password" value={passwordForm.next} onChange={(event) => setPasswordForm({ ...passwordForm, next: event.target.value })} required minLength={8} maxLength={128} /></label>
-          <label> CONFIRM NEW PASSWORD<input type="password" autoComplete="new-password" value={passwordForm.confirm} onChange={(event) => setPasswordForm({ ...passwordForm, confirm: event.target.value })} required minLength={8} maxLength={128} /></label>
-          {passwordError && <p className="account-password-error" role="alert">{passwordError}</p>}
-          <button className="primary-button account-password-submit" disabled={changingPassword}>{changingPassword ? "UPDATING…" : "UPDATE PASSWORD"}</button>
-        </form>
-        <div className="account-logout"><span>Finished for now?</span><button className="secondary-button" onClick={onSignOut}><LogOut size={14} /> Sign out</button></div>
+        <div className="account-panel-heading"><LockKeyhole size={18} /><div><h2>Browser save</h2><p>This profile is stored only in this browser.</p></div></div>
+        <div className="account-logout"><span>Delete this profile and its saved progress?</span><button className="secondary-button" onClick={onReset}><X size={14} /> Delete profile</button></div>
       </article>
     </div>
   </section>;
