@@ -1,0 +1,15 @@
+We Are Warriors - Local Static Version
+
+Windows:
+1. Extract this ZIP.
+2. Double-click START-WINDOWS.bat.
+3. Open http://localhost:8080 in a browser.
+
+Requirements:
+Node.js 18 or newer must be installed.
+
+macOS/Linux:
+node static-server.mjs
+Then open http://localhost:8080.
+
+The static export is in the out/ folder.
