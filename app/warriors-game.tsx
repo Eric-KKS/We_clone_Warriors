@@ -4,13 +4,14 @@ import { useEffect, useState } from "react";
 import {
   ArrowDown, ArrowLeft, ArrowRight, BadgeInfo, BookOpen, Check, ChevronRight,
   CalendarDays, Copy, Crosshair, Crown, Fingerprint, Hammer, Heart,
-  Home, KeyRound, LockKeyhole, Mountain, PackageCheck, Shield, Sparkles,
-  Swords, Target, Trophy, UserRound, Waves,
+  Home, KeyRound, LockKeyhole, Mountain, PackageCheck, Shield, ShoppingBag,
+  Sparkles, Star, Swords, Target, Trophy, UserRound, Waves,
   X,
 } from "lucide-react";
 import { enemyCount, UNITS, WAVE_NAMES, type GameState, type UnitId } from "@/lib/game";
 
-type Screen = "home" | "dungeon" | "upgrade" | "battle" | "stats" | "account";
+type Screen = "home" | "dungeon" | "upgrade" | "battle" | "stats" | "account" | "collection" | "shop";
+type CollectionTab = "Cards" | "Skills" | "Runes" | "Hero";
 type DungeonId = "zombies" | "legends" | "bosses";
 
 const emptyGame: GameState = {
@@ -39,8 +40,11 @@ const navItems: { id: Screen; label: string; icon: typeof Home }[] = [
   { id: "dungeon", label: "Dungeon", icon: Mountain },
   { id: "upgrade", label: "Upgrade", icon: Hammer },
   { id: "battle", label: "Battle", icon: Swords },
-  { id: "stats", label: "Stats", icon: Trophy },
+  { id: "collection", label: "Collection", icon: Star },
+  { id: "shop", label: "Shop", icon: ShoppingBag },
 ];
+
+const collectionTabs: CollectionTab[] = ["Cards", "Skills", "Runes", "Hero"];
 
 const dungeons: { id: DungeonId; name: string; subtitle: string; difficulty: string; reward: string; key: string; color: string }[] = [
   { id: "zombies", name: "Zombie Rush", subtitle: "The restless are gathering", difficulty: "I · UNDEAD", reward: "Bone Charm", key: "Zombie Key", color: "#879654" },
@@ -51,6 +55,7 @@ const dungeons: { id: DungeonId; name: string; subtitle: string; difficulty: str
 export default function WarriorsGame() {
   const [game, setGame] = useState<GameState>(createDefaultLocalProfile);
   const [screen, setScreen] = useState<Screen>("battle");
+  const [collectionTab, setCollectionTab] = useState<CollectionTab>("Cards");
   const [profileName, setProfileName] = useState("");
   const [authError, setAuthError] = useState("");
   const [saveStatus, setSaveStatus] = useState("Saved locally");
@@ -197,6 +202,19 @@ export default function WarriorsGame() {
     setNotice(`${rewards[selectedDungeon]} emeralds claimed.`);
   }
 
+  function purchaseOffer(currency: "coins" | "emeralds", price: number, rewards: Partial<Pick<GameState, "coins" | "food">>, message: string) {
+    const balance = currency === "coins" ? game.coins : game.emeralds;
+    if (balance < price) return setNotice(`Not enough ${currency} for this offer.`);
+
+    setGame((current) => ({
+      ...current,
+      coins: current.coins - (currency === "coins" ? price : 0) + (rewards.coins ?? 0),
+      emeralds: current.emeralds - (currency === "emeralds" ? price : 0),
+      food: current.food + (rewards.food ?? 0),
+    }));
+    setNotice(message);
+  }
+
   if (!game.username) return (
     <main className="auth-screen">
       <div className="auth-art"><BattlefieldArt /></div>
@@ -219,6 +237,8 @@ export default function WarriorsGame() {
 
   const chosenDungeon = dungeons.find((item) => item.id === selectedDungeon)!;
   const currentWave = Math.max(1, Math.min(4, game.wave));
+  const topTitle = screen === "collection" ? collectionTab : screen === "battle" ? "Campaign" : screen === "account" ? "Account" : screen === "stats" ? "Stats" : navItems.find((item) => item.id === screen)?.label ?? "Campaign";
+  const topKicker = screen === "collection" ? "YOUR COLLECTION" : "THE FRONTIER";
 
   return (
     <main className="game-shell">
@@ -226,7 +246,7 @@ export default function WarriorsGame() {
         <div className="brand-mark compact"><Swords size={18} /><span>WE ARE WARRIORS</span></div>
         <div className="resource-strip">
           <div className="resource"><CoinIcon size={20} /><strong>{game.coins.toLocaleString()}</strong><span>COINS</span></div>
-          <div className="screen-title"><span className="title-kicker">THE FRONTIER</span><strong>{screen === "battle" ? "Campaign" : screen === "account" ? "Account" : navItems.find((item) => item.id === screen)?.label}</strong></div>
+          <div className="screen-title"><span className="title-kicker">{topKicker}</span><strong>{topTitle}</strong></div>
           <div className="resource emerald-resource"><EmeraldIcon size={20} /><strong>{game.emeralds.toLocaleString()}</strong><span>EMERALDS</span></div>
         </div>
         <button className="profile-button" title="Open account" onClick={() => navigateToScreen("account")}><UserRound size={17} /><span>{game.username}</span><ChevronRight size={14} /></button>
@@ -260,17 +280,39 @@ export default function WarriorsGame() {
 
       {screen === "upgrade" && <section className="page-screen upgrade-screen"><button className="boost-ribbon" onClick={() => setModal("boosts")}><span className="boost-icon"><Sparkles size={17} /></span><span><small>ACTIVE RELIC AURA</small><strong>All damage <b>+5%</b><i> · </i> All health <b>+8%</b></strong></span><BadgeInfo size={17} /></button><div className="upgrade-title"><div><p className="eyebrow">THE ARMORY · RANK {Math.max(...Object.values(game.unitLevels))}</p><h1>Sharpen your edge</h1></div><span>SELECT A UNIT TO INVEST IN</span></div><div className="upgrade-grid"><div className="upgrade-column-label"><span>RELIC SLOT</span><span>WARRIOR</span><span>BASE STATS</span></div>{(["trooper", "ranger", "tank"] as UnitId[]).map((id) => <article className={`upgrade-unit ${!game.unlockedUnits.includes(id) ? "unit-locked" : ""}`} key={id}><button className="relic-slot" title="Change relic" onClick={() => setNotice("Relic discoveries are earned in Dungeons.")}><EmeraldIcon size={21} /><span>{game.relics[id]}</span><ChevronRight size={13} /></button><div className={`upgrade-unit-art ${id}`}><span>{UNITS[id].icon}</span><button aria-label={`Compare ${UNITS[id].name} stats`} onClick={() => setModal("stats")}><BadgeInfo size={16} /></button><small>LVL {game.unitLevels[id]}</small></div><div className="upgrade-stats"><strong>{UNITS[id].name}</strong><span><Swords size={13} /> DAMAGE <b>{UNITS[id].damage * game.unitLevels[id]}</b></span><span><Heart size={13} /> HEALTH <b>{UNITS[id].health * game.unitLevels[id]}</b></span><button className="upgrade-button" onClick={() => upgradeUnit(id)} disabled={!game.unlockedUnits.includes(id)}>{game.unlockedUnits.includes(id) ? <>UPGRADE <CoinIcon size={15} /> {100 * game.unitLevels[id]}</> : <><LockKeyhole size={12} /> LOCKED</>}</button></div></article>)}</div></section>}
 
+      {screen === "collection" && <CollectionScreen tab={collectionTab} game={game} />}
+
+      {screen === "shop" && <section className="page-screen shop-screen"><div className="section-heading"><div><p className="eyebrow">SUPPLIES FOR THE FRONTIER</p><h1>Quartermaster</h1></div><span>LOCAL TRADING POST</span></div><div className="shop-grid"><ShopOffer icon={<FoodIcon size={30} />} title="Field rations" detail="A fresh supply for the next march." price="50 coins" onBuy={() => purchaseOffer("coins", 50, { food: 150 }, "150 food added to your stores.")} /><ShopOffer icon={<CoinIcon size={30} />} title="Campaign purse" detail="Trade emeralds for spendable coin." price="8 emeralds" onBuy={() => purchaseOffer("emeralds", 8, { coins: 250 }, "250 coins added to your purse.")} /><ShopOffer icon={<Sparkles size={28} />} title="Siege provisions" detail="A full wagon of battle-ready food." price="14 emeralds" onBuy={() => purchaseOffer("emeralds", 14, { food: 600 }, "600 food added to your stores.")} /></div></section>}
+
       {screen === "stats" && <section className="page-screen stats-screen"><div className="stats-banner"><div><p className="eyebrow">CAMPAIGN RECORD · {game.username.toUpperCase()}</p><h1>The story so far</h1><span>Every stand begins with a single warrior.</span></div><div className="stats-crest"><Swords size={30} /><small>THE FRONTIER</small></div></div><div className="stats-grid"><StatBlock icon={Crown} label="HIGHEST STAGE" value={String(game.stage).padStart(2, "0")} detail="The frontier marches on" /><StatBlock icon={Trophy} label="BATTLES WON" value={game.battlesWon.toLocaleString()} detail="Victories on the old road" /><StatBlock icon={Crosshair} label="ENEMIES DEFEATED" value={game.totalKills.toLocaleString()} detail="One less foe to face" /><StatBlock icon={Mountain} label="DUNGEONS CLEARED" value={game.dungeonsCompleted.toLocaleString()} detail="Trials braved for treasure" /></div><div className="record-footer"><span className="save-indicator"><span className="pulse-dot" /> {saveStatus.toUpperCase()}</span></div></section>}
 
       {screen === "account" && <AccountScreen game={game} saveStatus={saveStatus} onReset={resetLocalProfile} onNotice={setNotice} />}
 
-      <footer className="bottom-ribbon"><FanButtonBar items={navItems} activeId={screen} onSelect={navigateToScreen} /><div className="bottom-meta"><span className="save-indicator"><span className="pulse-dot" /> {saveStatus}</span><span>v1.0 · {game.username}</span></div></footer>
+      <footer className={`bottom-ribbon ${screen === "collection" ? "collection-open" : ""}`}>
+        {screen === "collection" && <nav className="subnav-pills" aria-label="Collection sections">{collectionTabs.map((tab) => <button key={tab} type="button" className={`subnav-pill ${collectionTab === tab ? "selected" : ""}`} aria-pressed={collectionTab === tab} onClick={() => setCollectionTab(tab)}>{tab}</button>)}</nav>}
+        <FanButtonBar items={navItems} activeId={screen === "account" || screen === "stats" ? "battle" : screen} onSelect={navigateToScreen} />
+      </footer>
 
       {notice && <div role="status" className="toast"><span className="toast-mark"><Check size={14} /></span>{notice}<button onClick={() => setNotice("")} aria-label="Dismiss"><X size={14} /></button></div>}
 
       {modal && <div className="modal-backdrop" onClick={() => setModal(null)}><section className="modal-panel" onClick={(event) => event.stopPropagation()}><button className="modal-close" onClick={() => setModal(null)} aria-label="Close"><X size={18} /></button>{modal === "stats" ? <><p className="eyebrow">FIELD INTELLIGENCE</p><h2>Warrior comparison</h2><p className="modal-intro">A clear eye wins half the battle. Your current unit ranks:</p><div className="comparison-table"><div><span>UNIT</span><span>DAMAGE</span><span>HEALTH</span><span>FOOD</span></div>{(["trooper", "ranger", "tank"] as UnitId[]).map((id) => <div key={id}><strong>{UNITS[id].icon} {UNITS[id].name}</strong><span>{UNITS[id].damage * game.unitLevels[id]}</span><span>{UNITS[id].health * game.unitLevels[id]}</span><span>{UNITS[id].cost}</span></div>)}</div></> : modal === "boosts" ? <><p className="eyebrow">RELIC COLLECTION</p><h2>Strength of the old world</h2><p className="modal-intro">Your equipped Ember relic inspires the army. Find more relics by clearing dungeon trials.</p><div className="boost-list"><div><Swords size={17} /><span>All unit damage</span><strong>+5%</strong></div><div><Heart size={17} /><span>All unit health</span><strong>+8%</strong></div><div><EmeraldIcon size={19} /><span>Relics discovered</span><strong>{game.dungeonsCompleted}/3</strong></div></div></> : <><p className="eyebrow">{chosenDungeon.difficulty} · TRIAL</p><h2>{chosenDungeon.name}</h2><p className="modal-intro">{chosenDungeon.subtitle}. Face the challenge to claim an emerald reward and a piece of the old world's power.</p><div className="trial-card"><DungeonIcon kind={chosenDungeon.id} /><div><span>FIRST CLEAR REWARD</span><strong><EmeraldIcon size={18} /> {chosenDungeon.id === "zombies" ? 20 : chosenDungeon.id === "legends" ? 35 : 50} emeralds</strong><small>{chosenDungeon.reward}</small></div></div><button className="primary-button modal-action" onClick={completeDungeon}>Enter trial <ArrowRight size={16} /></button></>}</section></div>}
     </main>
   );
+}
+
+function CollectionScreen({ tab, game }: { tab: CollectionTab; game: GameState }) {
+  const unlockedUnits = (Object.keys(UNITS) as UnitId[]).filter((id) => game.unlockedUnits.includes(id));
+
+  return <section className="page-screen collection-screen">
+    <div className="section-heading">
+      <div><p className="eyebrow">YOUR COLLECTION · {tab.toUpperCase()}</p><h1>{tab === "Hero" ? game.username : `Collected ${tab.toLowerCase()}`}</h1></div>
+      <span>{tab === "Cards" ? `${unlockedUnits.length}/3 WARRIORS` : `STAGE ${String(game.stage).padStart(2, "0")}`}</span>
+    </div>
+    {tab === "Cards" && <div className="recruit-grid">{unlockedUnits.map((id) => <RecruitCard key={id} id={id} game={game} onUnlock={() => undefined} />)}</div>}
+    {tab === "Skills" && <div className="shop-grid">{unlockedUnits.map((id) => <article className="recruit-card" key={id}><span className={`unit-glyph ${id}`}>{UNITS[id].icon}</span><h3>{UNITS[id].name}</h3><div className="recruit-stats"><span><Swords size={12} /> {UNITS[id].damage * game.unitLevels[id]} DAMAGE</span><span><Heart size={12} /> {UNITS[id].health * game.unitLevels[id]} HEALTH</span></div></article>)}</div>}
+    {tab === "Runes" && <div className="shop-grid">{unlockedUnits.map((id) => <article className="recruit-card" key={id}><EmeraldIcon size={28} /><h3>{UNITS[id].name}</h3><p>{game.relics[id] === "None" ? "No rune equipped" : game.relics[id]}</p></article>)}</div>}
+    {tab === "Hero" && <div className="stats-grid"><StatBlock icon={Swords} label="HIGHEST STAGE" value={String(game.stage).padStart(2, "0")} detail="Campaign progress" /><StatBlock icon={Trophy} label="BATTLES WON" value={game.battlesWon.toLocaleString()} detail="Victories on the frontier" /><StatBlock icon={Crosshair} label="ENEMIES DEFEATED" value={game.totalKills.toLocaleString()} detail="Total campaign kills" /><StatBlock icon={Shield} label="WARRIORS RECRUITED" value={`${unlockedUnits.length}/3`} detail="Units in your army" /></div>}
+  </section>;
 }
 
 function CoinIcon({ size = 18 }: { size?: number }) {
@@ -299,6 +341,15 @@ function RecruitCard({ id, game, onUnlock }: { id: UnitId; game: GameState; onUn
   const unit = UNITS[id];
   const unlocked = game.unlockedUnits.includes(id);
   return <article className={`recruit-card ${id} ${unlocked ? "recruited" : ""}`}><div className="recruit-top"><span className={`unit-glyph ${id}`}>{unit.icon}</span><span className="recruit-rank">{unlocked ? `LEVEL ${game.unitLevels[id]}` : id === "ranger" ? "RANGED" : "HEAVY"}</span>{!unlocked && <LockKeyhole size={14} />}</div><h3>{unit.name}</h3><div className="recruit-stats"><span><Swords size={12} /> {unit.damage * game.unitLevels[id]} DMG</span><span><Heart size={12} /> {unit.health * game.unitLevels[id]} HP</span></div>{unlocked ? <span className="recruited-button" role="status"><Check size={14} /> In your army</span> : <button className="primary-button" onClick={onUnlock}><CoinIcon size={16} /> Recruit · {unit.unlock}</button>}</article>;
+}
+
+function ShopOffer({ icon, title, detail, price, onBuy }: { icon: React.ReactNode; title: string; detail: string; price: string; onBuy: () => void }) {
+  return <article className="recruit-card shop-offer">
+    <span className="stat-icon">{icon}</span>
+    <h3>{title}</h3>
+    <p>{detail}</p>
+    <button className="primary-button" onClick={onBuy}>Buy · {price}</button>
+  </article>;
 }
 
 function DungeonIcon({ kind }: { kind: DungeonId }) {
