@@ -22,6 +22,19 @@ const emptyGame: GameState = {
 
 const LOCAL_PROFILE_KEY = "we-are-warriors-profile";
 
+function createDefaultLocalProfile(): GameState {
+  const accountUuid = typeof window.crypto?.randomUUID === "function"
+    ? window.crypto.randomUUID()
+    : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+
+  return {
+    ...emptyGame,
+    username: "Warrior",
+    accountUuid,
+    createdAt: new Date().toISOString(),
+  };
+}
+
 const navItems: { id: Screen; label: string; icon: typeof Home }[] = [
   { id: "dungeon", label: "Dungeon", icon: Mountain },
   { id: "upgrade", label: "Upgrade", icon: Hammer },
@@ -55,9 +68,16 @@ export default function WarriorsGame() {
       const savedProfile = window.localStorage.getItem(LOCAL_PROFILE_KEY);
       if (savedProfile) {
         const savedGame = JSON.parse(savedProfile) as GameState;
-        if (savedGame.username) setGame(savedGame);
+        if (savedGame.username) {
+          setGame(savedGame);
+        } else {
+          setGame(createDefaultLocalProfile());
+        }
+      } else {
+        setGame(createDefaultLocalProfile());
       }
     } catch {
+      setGame(createDefaultLocalProfile());
       setSaveStatus("Local save unavailable");
     } finally {
       setLoading(false);
@@ -125,7 +145,7 @@ export default function WarriorsGame() {
   function resetLocalProfile() {
     if (!window.confirm("Delete this profile and all saved progress from this browser?")) return;
     window.localStorage.removeItem(LOCAL_PROFILE_KEY);
-    setGame(emptyGame);
+    setGame(createDefaultLocalProfile());
     navigateToScreen("battle");
   }
 
