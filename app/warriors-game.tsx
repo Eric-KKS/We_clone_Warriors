@@ -23,7 +23,7 @@ const emptyGame: GameState = {
 const LOCAL_PROFILE_KEY = "we-are-warriors-profile";
 
 function createDefaultLocalProfile(): GameState {
-  const accountUuid = typeof window.crypto?.randomUUID === "function"
+  const accountUuid = typeof window !== "undefined" && typeof window.crypto?.randomUUID === "function"
     ? window.crypto.randomUUID()
     : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 
@@ -49,11 +49,10 @@ const dungeons: { id: DungeonId; name: string; subtitle: string; difficulty: str
 ];
 
 export default function WarriorsGame() {
-  const [game, setGame] = useState<GameState>(emptyGame);
+  const [game, setGame] = useState<GameState>(createDefaultLocalProfile);
   const [screen, setScreen] = useState<Screen>("battle");
   const [profileName, setProfileName] = useState("");
   const [authError, setAuthError] = useState("");
-  const [loading, setLoading] = useState(true);
   const [saveStatus, setSaveStatus] = useState("Saved locally");
   const [fight, setFight] = useState(false);
   const [enemyLeft, setEnemyLeft] = useState(0);
@@ -79,13 +78,11 @@ export default function WarriorsGame() {
     } catch {
       setGame(createDefaultLocalProfile());
       setSaveStatus("Local save unavailable");
-    } finally {
-      setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    if (loading || !game.username) return;
+    if (!game.username) return;
     setSaveStatus("Saving…");
     const timer = window.setTimeout(() => {
       try {
@@ -96,7 +93,7 @@ export default function WarriorsGame() {
       }
     }, 500);
     return () => window.clearTimeout(timer);
-  }, [game, loading]);
+  }, [game]);
 
   useEffect(() => {
     if (!fight) return;
@@ -199,8 +196,6 @@ export default function WarriorsGame() {
     setModal(null);
     setNotice(`${rewards[selectedDungeon]} emeralds claimed.`);
   }
-
-  if (loading) return <main className="loading-screen"><div className="loading-mark"><Swords size={28} /></div><span>Ready your army…</span></main>;
 
   if (!game.username) return (
     <main className="auth-screen">
