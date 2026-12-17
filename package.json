@@ -6,6 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
+    "deploy:pages": "npx wrangler pages deploy ./out",
     "start-static": "node static-server.mjs",
     "lint": "tsc --noEmit"
   },
